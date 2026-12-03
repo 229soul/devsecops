@@ -1,0 +1,49 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [ main ]          # Branche principale qui reçoit le code final
+  pull_request:
+    branches: [ main ]          # Branche cible des Pull Requests
+  workflow_dispatch:
+
+permissions:
+  contents: read                # Droit minimum nécessaire pour lire le dépôt
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest      # Machine virtuelle Linux standard
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v5
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'    # Version LTS recommandée (ou '22')
+          cache: 'npm'          # Utilise package-lock.json pour accélérer l'installation
+
+      - name: Installer les dépendances
+        run: npm ci             # Installation propre et stricte depuis package-lock.json
+
+      - name: Lint
+        run: npm run lint       # Vérifie le style du code via eslint.config.js
+
+      - name: Tests
+        run: npm test           # Exécute les tests situés dans le dossier test/
+
+      - name: Construire le paquet de déploiement
+        run: |
+          npm ci --omit=dev
+          zip -r app.zip src package.json package-lock.json node_modules
+
+      - name: Publier l'artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-package
+          path: app.zip
+          retention-days: 7
